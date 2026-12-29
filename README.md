@@ -1,17 +1,19 @@
 # Projection-angle selection from a single scout view
 
-Code for the paper *Projection-Angle Selection from a Single Scout View: A
-Set-Ranking Approach for Radiographic Inspection* (M. Tkadlecová, P. Blažek,
+Code for the paper *Projection-Angle Selection from a Single Scout View: One-Shot
+Set Ranking for Radiographic Inspection* (M. Tkadlecová, P. Blažek,
 J. Batenburg, T. Zikmund, J. Kaiser).
 
 A neural ranker selects three follow-up projection angles from one scout
-radiograph by scoring all 6,545 candidate angle sets. Everything is simulated
-in 2-D parallel-beam geometry with ASTRA.
+radiograph by scoring all 6,545 candidate angle sets. Training and the main
+evaluation are simulated in 2-D parallel-beam geometry with ASTRA; `validation/`
+applies the trained ranker to CT scans of printed test parts.
 
-**Naming.** The method is the *Set Visibility Ranker (SVR)*; the per-defect,
-per-angle criterion is the *visibility V*. In the code the network class is
-`SetVisibilityRanker`, the training script `core/train_svr.py`, and the
-visibility matrix of each object is stored in the HDF5 files under the key `D`. Naming note: the method is called VSR (Visibility Set Ranker) in the paper; in the code it appears as SVR (train_svr.py, SetVisibilityRanker, svr_ens*.pt).
+**Naming.** The method is called the *Visibility Set Ranker (VSR)* in the
+paper; in the code it appears as SVR (network class `SetVisibilityRanker`,
+training script `core/train_svr.py`). The per-defect, per-angle criterion is the
+*visibility V*, stored in the HDF5 files under the key `D`. The trained ensemble
+is in `checkpoints/seq_ens{1,2,3}.pt`.
 
 ## Layout
 
@@ -20,6 +22,7 @@ visibility matrix of each object is stored in the HDF5 files under the key `D`. 
 | `core/` | phantom generator and visibility V, dataset generation, the ranker and its training, evaluation and paired statistics |
 | `experiments/` | ablations and baselines: oracle ladder, weight sweep, frozen fixed protocol, prior-only ablation, flatness of the objective, latency |
 | `observer/` | validation of V against a channelized Hotelling observer |
+| `validation/` | experimental validation on CT scans of printed parts (standalone), Figure 6, designs of the printed parts |
 
 Scripts in `experiments/` and `observer/` import from the other
 folders through the small `_paths.py` next to them, so every script can be
@@ -99,6 +102,37 @@ python <repo>/observer/pu_oracle_test.py --dist realistic --seed-offset 950000 -
 
 The observer scripts regenerate each phantom from its seed and stop with an
 error if the regenerated V matrix does not match the stored one.
+
+### Experimental validation on printed parts (`validation/`)
+
+Both scripts are standalone: the network, the visibility index and the coarse
+FBP are copied unchanged from `core/`, so they need no `_paths.py` and run from
+any folder. `tifffile` in `requirements.txt` is needed only for TIFF projections.
+
+| Step | Script |
+|---|---|
+| Reference geometry, V on measured projections, VSR on raw fan-beam scouts, efficiency for all 36 scouts (Table 6) | `real_data_validation.py` |
+| Figure 6 (printed design and measured FBP for all parts) | `fig_real_validation.py` |
+| Cross-sections of the printed designs, dimensioned drawings, STEP models | `printed_parts/` |
+
+One run per part, on the central detector row of a 360° scan (Zeiss METROTOM
+1500, 720 flat-field-corrected projections `correctedXXX.uint16`; the 721st
+projection at 360° must be removed):
+
+```
+python <repo>/validation/real_data_validation.py --proj proj/val_1 --rows 1024 --row-avg 5 \
+    --mag 2 --sdd 1265 --pitch 0.2 --void-round --void-shape region --void-xy <x,y> <x,y> ... \
+    --models <repo>/checkpoints/seq_ens1.pt <repo>/checkpoints/seq_ens2.pt <repo>/checkpoints/seq_ens3.pt \
+    --out real_val_1_region
+python <repo>/validation/fig_real_validation.py --out figs
+```
+
+The measured projections are not part of this repository. The void positions
+(`--void-xy`) are given manually for each part, and the arguments of every run
+are stored in its `summary.json` under `args`. The elliptical part additionally
+uses `--body ellipse`, and the earlier cylinder with large holes
+`--seed-reach 45 --void-window 121`. The pipeline can be tested end to end
+without measured data: `real_data_validation.py --selftest --out real_val_selftest`.
 
 ## Data format
 
